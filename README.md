@@ -1,6 +1,6 @@
 # urdflint
 
-**Catch broken URDF robot descriptions before your simulator does.** One binary, 31 rules, file and line for every finding, ready for CI.
+**Catch broken URDF robot descriptions before your simulator does.** One binary, 32 rules, file and line for every finding, ready for CI.
 
 ![urdflint reporting six errors and two warnings in a broken URDF, then explaining rule E032](docs/demo.gif)
 
@@ -55,7 +55,7 @@ In GitHub Actions, `--format github` turns findings into inline annotations on t
 
 ```yaml
 - run: |
-    curl -sL https://github.com/tahakocp/urdflint/releases/download/v0.1.0/urdflint-v0.1.0-x86_64-unknown-linux-gnu.tar.gz | tar xz --strip-components=1
+    curl -sL https://github.com/tahakocp/urdflint/releases/download/v0.2.0/urdflint-v0.2.0-x86_64-unknown-linux-gnu.tar.gz | tar xz --strip-components=1
     ./urdflint --format github --deny-warnings description/
 ```
 
@@ -65,7 +65,7 @@ Relative paths are resolved against the URDF's directory. `package://name/...` i
 
 ## Rules
 
-31 rules; `urdflint --list-rules` prints them and `--explain CODE` gives the reasoning. The ones that catch the most in practice:
+32 rules; `urdflint --list-rules` prints them and `--explain CODE` gives the reasoning. The ones that catch the most in practice:
 
 | Code | What it catches |
 |---|---|
@@ -76,9 +76,12 @@ Relative paths are resolved against the URDF's directory. `package://name/...` i
 | E040 | mesh file missing on disk |
 | W022 | revolute limits that look like degrees |
 | W030, W033 | masses or moment ratios that look like a unit slip |
+| W035 | inertia 10x or more away from a solid body of the link's collision box, cylinder or sphere |
 | W040 | STL whose size after scale is over 20 m or under 1 mm |
 
 The inertia test diagonalises the 3x3 matrix (Jacobi rotations) instead of checking only the diagonal, so off-diagonal terms that make the matrix indefinite are caught. The triangle inequality uses a relative tolerance of 1e-6 because flat plates exported from CAD sit exactly on the boundary.
+
+W035 needs a link with exactly one collision element that is a box, cylinder or sphere. It works out the inertia of a solid, uniform body of that shape and the declared mass and compares the sum `ixx + iyy + izz` with the declared one. The sum is the same in any orientation, so the collision `rpy` and the inertial frame do not matter. A hollow shell of the same size has at most about twice the moments of the solid, so the factor of 10 leaves room for real parts and still catches inertia written in kg·mm² (10^6 off) or copied from a much bigger link.
 
 ## Numbers
 
@@ -93,6 +96,7 @@ Corpus: [Daniella1/urdf_files_dataset](https://github.com/Daniella1/urdf_files_d
 | matrix not positive definite (E031) | 8 |
 | joint refers to an undefined link (E012) | 5 |
 | zero or negative mass (E030) | 4 |
+| inertia far from a solid of the collision shape (W035) | 33 |
 | moving link with no inertial (W032) | 106 |
 | zero effort or velocity limit (W021) | 97 |
 
@@ -104,7 +108,7 @@ A zero-length axis (E023) did not show up at all, because every case in this cor
 
 - No xacro. Run `xacro` first and lint its output; unexpanded files get E003.
 - Meshes are only opened for STL, and only to read the bounding box. OBJ and DAE are checked for existence.
-- It does not check that inertia matches geometry, only that the numbers could belong to some body.
+- Inertia is compared with geometry only for links with a single box, cylinder or sphere collision (W035). Mesh collisions and links with several shapes are not compared.
 - SDF and MJCF are out of scope for now.
 - No auto-fix.
 
