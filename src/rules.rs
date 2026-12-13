@@ -84,7 +84,7 @@ pub const RULES: &[Rule] = &[
     Rule { code: "W035", severity: Warning, summary: "inertia does not fit the collision shape",
         why: "The link has one box, cylinder or sphere collision. A solid body of that shape and the declared mass has a trace (ixx+iyy+izz) more than 10x away from the declared one. Usually the inertia was computed in mm or g, or copied from another link. The trace does not depend on orientation, so rpy is not needed." },
     Rule { code: "W040", severity: Warning, summary: "mesh extent suggests a unit mistake",
-        why: "After scale, the mesh is larger than 20 m or smaller than 1 mm in its biggest dimension. CAD exports in millimetres without scale=\"0.001\" are the usual cause. Checked for STL only." },
+        why: "After scale, the mesh is larger than 20 m or smaller than 1 mm in its biggest dimension. CAD exports in millimetres without scale=\"0.001\" are the usual cause. Checked for STL, OBJ and COLLADA (with its <unit>)." },
     Rule { code: "W041", severity: Warning, summary: "package:// path could not be resolved",
         why: "Pass --package-path NAME=DIR so the file can be checked, or ignore with --allow W041." },
     Rule { code: "W050", severity: Warning, summary: "material is referenced but never defined",

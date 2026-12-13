@@ -1,6 +1,6 @@
 use crate::inertia::{self, Verdict};
 use crate::rules::Diag;
-use crate::stl;
+use crate::mesh;
 use roxmltree::{Document, Node};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -356,7 +356,7 @@ fn quiet_floats(n: Node, attr: &str, count: usize) -> Option<Vec<f64>> {
     (v.len() == count && v.iter().all(|x| x.is_finite() && *x > 0.0)).then_some(v)
 }
 
-/// Bounding box of a mesh collision after scale, for STL files only.
+/// Bounding box of a mesh collision after scale (STL, OBJ, COLLADA).
 /// Out-of-range sizes are left to W040.
 fn mesh_box(shape: Node, base: &Path, opts: &Options) -> Option<Vec<f64>> {
     if opts.no_meshes {
@@ -367,16 +367,13 @@ fn mesh_box(shape: Node, base: &Path, opts: &Options) -> Option<Vec<f64>> {
         None => vec![1.0; 3],
     };
     let Resolved::Path(path) = resolve(shape.attribute("filename")?, base, opts) else { return None };
-    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("stl")) {
-        return None;
-    }
-    let e = stl::extents(&path)?;
+    let e = mesh::extents(&path)?;
     let dims: Vec<f64> = (0..3).map(|k| e[k] * scale[k]).collect();
     let big = dims.iter().cloned().fold(0.0, f64::max);
     ((1e-3..=20.0).contains(&big)).then_some(dims)
 }
 
-/// W035: one collision shape (primitive or STL mesh), and the declared inertia is far from a solid of that shape.
+/// W035: one collision shape (primitive or STL/OBJ/DAE mesh), and the declared inertia is far from a solid of that shape.
 fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Path, opts: &Options) {
     let cols: Vec<Node> = l.children().filter(|c| c.has_tag_name("collision")).collect();
     let [col] = cols.as_slice() else { return };
@@ -547,13 +544,10 @@ fn check_mesh(cx: &mut Ctx, s: Node, base: &Path, opts: &Options) {
         cx.push("E040", s, format!("`{file}` does not exist ({})", path.display()));
         return;
     }
-    let is_stl = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("stl"));
-    if is_stl {
-        if let Some(ext) = stl::max_extent(&path) {
-            let size = ext * scale.iter().cloned().fold(0.0, f64::max);
-            if !(1e-3..=20.0).contains(&size) {
-                cx.push("W040", s, format!("`{file}` is {size:.4} m in its largest dimension after scale"));
-            }
+    if let Some(ext) = mesh::max_extent(&path) {
+        let size = ext * scale.iter().cloned().fold(0.0, f64::max);
+        if !(1e-3..=20.0).contains(&size) {
+            cx.push("W040", s, format!("`{file}` is {size:.4} m in its largest dimension after scale"));
         }
     }
 }

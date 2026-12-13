@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Re-run the corpus numbers quoted in the README.
 set -eu
 dir=${1:-/tmp/urdf_files_dataset}

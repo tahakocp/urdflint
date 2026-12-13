@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<robot name="mesh_inertia_obj_dae_ok">
+  <link name="obj_bracket">
+    <inertial><mass value="0.5"/><inertia ixx="1.33e-4" ixy="0" ixz="0" iyy="4.83e-4" iyz="0" izz="4.83e-4"/></inertial>
+    <collision><geometry><mesh filename="meshes/bracket_mm.obj" scale="0.001 0.001 0.001"/></geometry></collision>
+  </link>
+  <link name="dae_bracket">
+    <inertial><mass value="0.5"/><inertia ixx="1.33e-4" ixy="0" ixz="0" iyy="4.83e-4" iyz="0" izz="4.83e-4"/></inertial>
+    <collision><geometry><mesh filename="meshes/bracket_mm.dae"/></geometry></collision>
+  </link>
+  <joint name="j" type="fixed"><parent link="obj_bracket"/><child link="dae_bracket"/></joint>
+</robot>
