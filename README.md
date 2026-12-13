@@ -76,18 +76,18 @@ Relative paths are resolved against the URDF's directory. `package://name/...` i
 | E040 | mesh file missing on disk |
 | W022 | revolute limits that look like degrees |
 | W030, W033 | masses or moment ratios that look like a unit slip |
-| W035 | inertia 10x or more away from a solid body of the link's collision box, cylinder, sphere or STL mesh |
-| W040 | STL whose size after scale is over 20 m or under 1 mm |
+| W035 | inertia 10x or more away from a solid body of the link's collision box, cylinder, sphere or mesh (STL, OBJ, DAE) |
+| W040 | mesh (STL, OBJ, DAE) whose size after scale is over 20 m or under 1 mm |
 
 The inertia test diagonalises the 3x3 matrix (Jacobi rotations) instead of checking only the diagonal, so off-diagonal terms that make the matrix indefinite are caught. The triangle inequality uses a relative tolerance of 1e-6 because flat plates exported from CAD sit exactly on the boundary.
 
 W035 needs a link with exactly one collision element that is a box, cylinder or sphere. It works out the inertia of a solid, uniform body of that shape and the declared mass and compares the sum `ixx + iyy + izz` with the declared one. The sum is the same in any orientation, so the collision `rpy` and the inertial frame do not matter. A hollow shell of the same size has at most about twice the moments of the solid, so the factor of 10 leaves room for real parts and still catches inertia written in kg·mm² (10^6 off) or copied from a much bigger link.
 
-An STL mesh collision is compared as a solid box the size of the mesh's bounding box after `scale`. The box is a rough stand-in: a solid that fills only part of its box has smaller moments, down to about 0.6x for a sphere in its cube, and mass pushed into the corners can reach 3x, both well inside the factor of 10. Meshes that W040 already flags for size are skipped, so a millimetre export without `scale` gets one warning, not two. OBJ and DAE collisions are not compared.
+A mesh collision (STL, OBJ or COLLADA) is compared as a solid box the size of the mesh's bounding box after `scale`. The box is a rough stand-in: a solid that fills only part of its box has smaller moments, down to about 0.6x for a sphere in its cube, and mass pushed into the corners can reach 3x, both well inside the factor of 10. Meshes that W040 already flags for size are skipped, so a millimetre export without `scale` gets one warning, not two. OBJ files are read from their `v` lines. COLLADA files are read from the float arrays behind each `POSITION` input, multiplied by `<unit meter>`, with Y and Z swapped for `Y_UP` files the way ROS loaders do. A COLLADA file whose scene scales or rotates its nodes is skipped, since the raw vertices no longer give the shape's size; translations are fine.
 
 ## Numbers
 
-Corpus: [Daniella1/urdf_files_dataset](https://github.com/Daniella1/urdf_files_dataset) at commit `81f4cda`, 320 `.urdf` files from ROS, Drake and MATLAB robot descriptions. Reproduce with `scripts/corpus.sh`. Release build, files already in the page cache: 0.8 s wall for everything, including reading the STL meshes that are present.
+Corpus: [Daniella1/urdf_files_dataset](https://github.com/Daniella1/urdf_files_dataset) at commit `81f4cda`, 320 `.urdf` files from ROS, Drake and MATLAB robot descriptions. Reproduce with `scripts/corpus.sh`. Release build, files already in the page cache: 1.4 s wall for everything, including reading the STL, OBJ and COLLADA meshes that are present (each mesh is parsed once per run).
 
 | Finding | Files |
 |---|---|
@@ -98,7 +98,7 @@ Corpus: [Daniella1/urdf_files_dataset](https://github.com/Daniella1/urdf_files_d
 | matrix not positive definite (E031) | 8 |
 | joint refers to an undefined link (E012) | 5 |
 | zero or negative mass (E030) | 4 |
-| inertia far from a solid of the collision shape (W035) | 56 |
+| inertia far from a solid of the collision shape (W035) | 68 |
 | moving link with no inertial (W032) | 106 |
 | zero effort or velocity limit (W021) | 97 |
 
@@ -109,8 +109,8 @@ A zero-length axis (E023) did not show up at all, because every case in this cor
 ## What it does not do
 
 - No xacro. Run `xacro` first and lint its output; unexpanded files get E003.
-- Meshes are only opened for STL, and only to read the bounding box. OBJ and DAE are checked for existence.
-- Inertia is compared with geometry only for links with a single box, cylinder, sphere or STL mesh collision (W035). OBJ and DAE collisions and links with several shapes are not compared.
+- Meshes are opened only to read the bounding box (STL, OBJ, COLLADA). Other formats are checked for existence. COLLADA scenes with scaled or rotated nodes are not measured.
+- Inertia is compared with geometry only for links with a single box, cylinder, sphere or mesh collision (W035). Links with several shapes are not compared.
 - SDF and MJCF are out of scope for now.
 - No auto-fix.
 
