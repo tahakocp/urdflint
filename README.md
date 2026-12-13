@@ -76,12 +76,14 @@ Relative paths are resolved against the URDF's directory. `package://name/...` i
 | E040 | mesh file missing on disk |
 | W022 | revolute limits that look like degrees |
 | W030, W033 | masses or moment ratios that look like a unit slip |
-| W035 | inertia 10x or more away from a solid body of the link's collision box, cylinder or sphere |
+| W035 | inertia 10x or more away from a solid body of the link's collision box, cylinder, sphere or STL mesh |
 | W040 | STL whose size after scale is over 20 m or under 1 mm |
 
 The inertia test diagonalises the 3x3 matrix (Jacobi rotations) instead of checking only the diagonal, so off-diagonal terms that make the matrix indefinite are caught. The triangle inequality uses a relative tolerance of 1e-6 because flat plates exported from CAD sit exactly on the boundary.
 
 W035 needs a link with exactly one collision element that is a box, cylinder or sphere. It works out the inertia of a solid, uniform body of that shape and the declared mass and compares the sum `ixx + iyy + izz` with the declared one. The sum is the same in any orientation, so the collision `rpy` and the inertial frame do not matter. A hollow shell of the same size has at most about twice the moments of the solid, so the factor of 10 leaves room for real parts and still catches inertia written in kg·mm² (10^6 off) or copied from a much bigger link.
+
+An STL mesh collision is compared as a solid box the size of the mesh's bounding box after `scale`. The box is a rough stand-in: a solid that fills only part of its box has smaller moments, down to about 0.6x for a sphere in its cube, and mass pushed into the corners can reach 3x, both well inside the factor of 10. Meshes that W040 already flags for size are skipped, so a millimetre export without `scale` gets one warning, not two. OBJ and DAE collisions are not compared.
 
 ## Numbers
 
@@ -96,7 +98,7 @@ Corpus: [Daniella1/urdf_files_dataset](https://github.com/Daniella1/urdf_files_d
 | matrix not positive definite (E031) | 8 |
 | joint refers to an undefined link (E012) | 5 |
 | zero or negative mass (E030) | 4 |
-| inertia far from a solid of the collision shape (W035) | 33 |
+| inertia far from a solid of the collision shape (W035) | 56 |
 | moving link with no inertial (W032) | 106 |
 | zero effort or velocity limit (W021) | 97 |
 
@@ -108,7 +110,7 @@ A zero-length axis (E023) did not show up at all, because every case in this cor
 
 - No xacro. Run `xacro` first and lint its output; unexpanded files get E003.
 - Meshes are only opened for STL, and only to read the bounding box. OBJ and DAE are checked for existence.
-- Inertia is compared with geometry only for links with a single box, cylinder or sphere collision (W035). Mesh collisions and links with several shapes are not compared.
+- Inertia is compared with geometry only for links with a single box, cylinder, sphere or STL mesh collision (W035). OBJ and DAE collisions and links with several shapes are not compared.
 - SDF and MJCF are out of scope for now.
 - No auto-fix.
 

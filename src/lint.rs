@@ -322,7 +322,7 @@ fn check_link(cx: &mut Ctx, l: Node, moving: bool, base: &Path, opts: &Options, 
     match l.children().find(|c| c.has_tag_name("inertial")) {
         Some(i) => {
             check_inertial(cx, i, name, moving);
-            check_inertia_vs_shape(cx, l, i, name);
+            check_inertia_vs_shape(cx, l, i, name, base, opts);
         }
         None if moving => cx.push("W032", l, format!("link `{name}` is moved by a joint but has no <inertial>")),
         None => {}
@@ -356,8 +356,28 @@ fn quiet_floats(n: Node, attr: &str, count: usize) -> Option<Vec<f64>> {
     (v.len() == count && v.iter().all(|x| x.is_finite() && *x > 0.0)).then_some(v)
 }
 
-/// W035: one primitive collision shape, and the declared inertia is far from a solid of that shape.
-fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str) {
+/// Bounding box of a mesh collision after scale, for STL files only.
+/// Out-of-range sizes are left to W040.
+fn mesh_box(shape: Node, base: &Path, opts: &Options) -> Option<Vec<f64>> {
+    if opts.no_meshes {
+        return None;
+    }
+    let scale = match shape.attribute("scale") {
+        Some(_) => quiet_floats(shape, "scale", 3)?,
+        None => vec![1.0; 3],
+    };
+    let Resolved::Path(path) = resolve(shape.attribute("filename")?, base, opts) else { return None };
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("stl")) {
+        return None;
+    }
+    let e = stl::extents(&path)?;
+    let dims: Vec<f64> = (0..3).map(|k| e[k] * scale[k]).collect();
+    let big = dims.iter().cloned().fold(0.0, f64::max);
+    ((1e-3..=20.0).contains(&big)).then_some(dims)
+}
+
+/// W035: one collision shape (primitive or STL mesh), and the declared inertia is far from a solid of that shape.
+fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Path, opts: &Options) {
     let cols: Vec<Node> = l.children().filter(|c| c.has_tag_name("collision")).collect();
     let [col] = cols.as_slice() else { return };
     let Some(shape) = col
@@ -375,6 +395,7 @@ fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str) {
             (Some(r), Some(h)) => Some(vec![r[0], h[0]]),
             _ => None,
         },
+        "mesh" => mesh_box(shape, base, opts),
         _ => None,
     };
     let Some(dims) = dims else { return };
@@ -389,14 +410,15 @@ fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str) {
             _ => return,
         }
     }
-    let Some(expected) = inertia::solid_trace(tag, &dims, m[0]) else { return };
+    let (kind, what) = if tag == "mesh" { ("box", "box around its mesh") } else { (tag, tag) };
+    let Some(expected) = inertia::solid_trace(kind, &dims, m[0]) else { return };
     let ratio = declared / expected;
     if !(0.1..=10.0).contains(&ratio) {
         cx.push(
             "W035",
             t,
             format!(
-                "link `{link}` inertia trace {declared:.3e} is {ratio:.2e}x that of a solid {tag} of {} kg ({expected:.3e})",
+                "link `{link}` inertia trace {declared:.3e} is {ratio:.2e}x that of a solid {what} of {} kg ({expected:.3e})",
                 m[0]
             ),
         );

@@ -3,6 +3,11 @@ use std::path::Path;
 
 /// Largest side of the axis-aligned bounding box, in file units.
 pub fn max_extent(path: &Path) -> Option<f64> {
+    extents(path).map(|e| e.iter().cloned().fold(0.0, f64::max))
+}
+
+/// Sides of the axis-aligned bounding box, in file units.
+pub fn extents(path: &Path) -> Option<[f64; 3]> {
     let data = fs::read(path).ok()?;
     let verts = binary(&data).or_else(|| ascii(&data))?;
     let mut lo = [f64::INFINITY; 3];
@@ -18,7 +23,7 @@ pub fn max_extent(path: &Path) -> Option<f64> {
     if !any {
         return None;
     }
-    Some((0..3).map(|i| hi[i] - lo[i]).fold(0.0, f64::max))
+    Some([hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]])
 }
 
 fn binary(data: &[u8]) -> Option<Vec<[f64; 3]>> {
@@ -74,6 +79,7 @@ mod tests {
         let p = dir.join("tri.stl");
         fs::write(&p, "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 3 0.5\nendloop\nendfacet\nendsolid t\n").unwrap();
         assert_eq!(max_extent(&p), Some(3.0));
+        assert_eq!(extents(&p), Some([2.0, 3.0, 0.5]));
     }
 
     #[test]
