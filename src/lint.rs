@@ -320,7 +320,10 @@ fn check_joint(cx: &mut Ctx, j: Node, all: &[Node]) {
 fn check_link(cx: &mut Ctx, l: Node, moving: bool, base: &Path, opts: &Options, materials: &HashSet<&str>) {
     let name = l.attribute("name").unwrap_or("?");
     match l.children().find(|c| c.has_tag_name("inertial")) {
-        Some(i) => check_inertial(cx, i, name, moving),
+        Some(i) => {
+            check_inertial(cx, i, name, moving);
+            check_inertia_vs_shape(cx, l, i, name);
+        }
         None if moving => cx.push("W032", l, format!("link `{name}` is moved by a joint but has no <inertial>")),
         None => {}
     }
@@ -344,6 +347,59 @@ fn check_link(cx: &mut Ctx, l: Node, moving: bool, base: &Path, opts: &Options, 
                 }
             }
         }
+    }
+}
+
+/// Parses without reporting; the regular checks already report malformed values.
+fn quiet_floats(n: Node, attr: &str, count: usize) -> Option<Vec<f64>> {
+    let v: Vec<f64> = n.attribute(attr)?.split_whitespace().map(|t| t.parse::<f64>().ok()).collect::<Option<_>>()?;
+    (v.len() == count && v.iter().all(|x| x.is_finite() && *x > 0.0)).then_some(v)
+}
+
+/// W035: one primitive collision shape, and the declared inertia is far from a solid of that shape.
+fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str) {
+    let cols: Vec<Node> = l.children().filter(|c| c.has_tag_name("collision")).collect();
+    let [col] = cols.as_slice() else { return };
+    let Some(shape) = col
+        .children()
+        .find(|c| c.has_tag_name("geometry"))
+        .and_then(|g| g.children().find(|c| c.is_element()))
+    else {
+        return;
+    };
+    let tag = shape.tag_name().name();
+    let dims = match tag {
+        "box" => quiet_floats(shape, "size", 3),
+        "sphere" => quiet_floats(shape, "radius", 1),
+        "cylinder" => match (quiet_floats(shape, "radius", 1), quiet_floats(shape, "length", 1)) {
+            (Some(r), Some(h)) => Some(vec![r[0], h[0]]),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(dims) = dims else { return };
+    let Some(m) = i.children().find(|c| c.has_tag_name("mass")).and_then(|n| quiet_floats(n, "value", 1)) else {
+        return;
+    };
+    let Some(t) = i.children().find(|c| c.has_tag_name("inertia")) else { return };
+    let mut declared = 0.0;
+    for a in ["ixx", "iyy", "izz"] {
+        match t.attribute(a).and_then(|v| v.parse::<f64>().ok()) {
+            Some(v) if v.is_finite() && v > 0.0 => declared += v,
+            _ => return,
+        }
+    }
+    let Some(expected) = inertia::solid_trace(tag, &dims, m[0]) else { return };
+    let ratio = declared / expected;
+    if !(0.1..=10.0).contains(&ratio) {
+        cx.push(
+            "W035",
+            t,
+            format!(
+                "link `{link}` inertia trace {declared:.3e} is {ratio:.2e}x that of a solid {tag} of {} kg ({expected:.3e})",
+                m[0]
+            ),
+        );
     }
 }
 

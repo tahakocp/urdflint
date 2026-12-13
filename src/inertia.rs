@@ -102,3 +102,34 @@ mod tests {
         assert_eq!(check([1.0, 2.0, 0.0, 1.0, 0.0, 1.0]).0, Verdict::NotPositiveDefinite);
     }
 }
+
+/// Sum of principal moments of a solid, uniform primitive of mass `m`.
+/// `dims`: box [x, y, z], cylinder [radius, length] (axis along z), sphere [radius].
+pub fn solid_trace(shape: &str, dims: &[f64], m: f64) -> Option<f64> {
+    match (shape, dims) {
+        // ixx+iyy+izz = m/12 * 2(x^2+y^2+z^2)
+        ("box", [x, y, z]) => Some(m / 6.0 * (x * x + y * y + z * z)),
+        // 2 * m(3r^2+h^2)/12 + m r^2/2
+        ("cylinder", [r, h]) => Some(m * (r * r) + m * h * h / 6.0),
+        ("sphere", [r]) => Some(1.2 * m * r * r),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod trace_tests {
+    use super::solid_trace;
+
+    #[test]
+    fn matches_textbook_moments() {
+        // box 0.1 x 0.2 x 0.3, 2 kg: m/12 (b^2+c^2) etc.
+        let (m, x, y, z) = (2.0, 0.1, 0.2, 0.3);
+        let want = m / 12.0 * ((y * y + z * z) + (x * x + z * z) + (x * x + y * y));
+        assert!((solid_trace("box", &[x, y, z], m).unwrap() - want).abs() < 1e-12);
+        let (r, h) = (0.05, 0.4);
+        let want = 2.0 * m * (3.0 * r * r + h * h) / 12.0 + m * r * r / 2.0;
+        assert!((solid_trace("cylinder", &[r, h], m).unwrap() - want).abs() < 1e-12);
+        assert!((solid_trace("sphere", &[0.1], m).unwrap() - 3.0 * 0.4 * m * 0.01).abs() < 1e-12);
+        assert_eq!(solid_trace("mesh", &[], m), None);
+    }
+}

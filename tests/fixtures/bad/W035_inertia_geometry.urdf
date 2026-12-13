@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<robot name="bad">
+<!-- inertia of this box in kg*mm^2 instead of kg*m^2 -->
+<link name="a">
+  <inertial><mass value="1.2"/><inertia ixx="12890" ixy="0" ixz="0" iyy="12890" iyz="0" izz="1280"/></inertial>
+  <collision><geometry><box size="0.08 0.08 0.35"/></geometry></collision>
+</link>
+</robot>

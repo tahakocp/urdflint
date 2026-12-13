@@ -81,6 +81,8 @@ pub const RULES: &[Rule] = &[
         why: "Possible for a long thin rod, rare otherwise. Often a sign that one moment is in the wrong unit." },
     Rule { code: "W034", severity: Warning, summary: "massless placeholder link",
         why: "mass 0 with zero inertia on a link that no joint moves. Fine for a frame marker, but several tools drop or merge such links and the TF frame can vanish with it." },
+    Rule { code: "W035", severity: Warning, summary: "inertia does not fit the collision shape",
+        why: "The link has one box, cylinder or sphere collision. A solid body of that shape and the declared mass has a trace (ixx+iyy+izz) more than 10x away from the declared one. Usually the inertia was computed in mm or g, or copied from another link. The trace does not depend on orientation, so rpy is not needed." },
     Rule { code: "W040", severity: Warning, summary: "mesh extent suggests a unit mistake",
         why: "After scale, the mesh is larger than 20 m or smaller than 1 mm in its biggest dimension. CAD exports in millimetres without scale=\"0.001\" are the usual cause. Checked for STL only." },
     Rule { code: "W041", severity: Warning, summary: "package:// path could not be resolved",
