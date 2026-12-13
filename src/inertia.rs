@@ -88,18 +88,27 @@ mod tests {
 
     #[test]
     fn negative_moment() {
-        assert_eq!(check([-0.1, 0.0, 0.0, 1.0, 0.0, 1.0]).0, Verdict::NotPositiveDefinite);
+        assert_eq!(
+            check([-0.1, 0.0, 0.0, 1.0, 0.0, 1.0]).0,
+            Verdict::NotPositiveDefinite
+        );
     }
 
     #[test]
     fn triangle_violation() {
-        assert_eq!(check([0.001, 0.0, 0.0, 0.001, 0.0, 1.0]).0, Verdict::TriangleViolation);
+        assert_eq!(
+            check([0.001, 0.0, 0.0, 0.001, 0.0, 1.0]).0,
+            Verdict::TriangleViolation
+        );
     }
 
     #[test]
     fn coupled_but_not_positive_definite() {
         // Diagonal is positive, off-diagonal is too large: det < 0.
-        assert_eq!(check([1.0, 2.0, 0.0, 1.0, 0.0, 1.0]).0, Verdict::NotPositiveDefinite);
+        assert_eq!(
+            check([1.0, 2.0, 0.0, 1.0, 0.0, 1.0]).0,
+            Verdict::NotPositiveDefinite
+        );
     }
 }
 

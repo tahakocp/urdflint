@@ -1,6 +1,6 @@
 use crate::inertia::{self, Verdict};
-use crate::rules::Diag;
 use crate::mesh;
+use crate::rules::Diag;
 use roxmltree::{Document, Node};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -28,7 +28,14 @@ pub struct Report {
     pub summary: Summary,
 }
 
-const JOINT_TYPES: [&str; 6] = ["revolute", "continuous", "prismatic", "fixed", "floating", "planar"];
+const JOINT_TYPES: [&str; 6] = [
+    "revolute",
+    "continuous",
+    "prismatic",
+    "fixed",
+    "floating",
+    "planar",
+];
 
 struct Ctx<'a, 'i> {
     doc: &'a Document<'i>,
@@ -50,7 +57,11 @@ impl Ctx<'_, '_> {
     fn floats(&mut self, n: Node, attr: &str, count: usize, required: bool) -> Option<Vec<f64>> {
         let Some(raw) = n.attribute(attr) else {
             if required {
-                self.push("E024", n, format!("<{}> is missing `{attr}`", n.tag_name().name()));
+                self.push(
+                    "E024",
+                    n,
+                    format!("<{}> is missing `{attr}`", n.tag_name().name()),
+                );
             }
             return None;
         };
@@ -63,7 +74,10 @@ impl Ctx<'_, '_> {
             self.push(
                 "E024",
                 n,
-                format!("`{attr}=\"{raw}\"` on <{}> should be {count} finite number(s)", n.tag_name().name()),
+                format!(
+                    "`{attr}=\"{raw}\"` on <{}> should be {count} finite number(s)",
+                    n.tag_name().name()
+                ),
             );
             return None;
         }
@@ -87,7 +101,10 @@ fn strip_unknown_prefixes(src: &str) -> Cow<'_, str> {
         while let Some(i) = rest.find(&pat) {
             let (head, tail) = rest.split_at(i);
             out.push_str(head);
-            let at_name_start = head.chars().next_back().is_some_and(|c| c == '<' || c == '/' || c.is_whitespace());
+            let at_name_start = head
+                .chars()
+                .next_back()
+                .is_some_and(|c| c == '<' || c == '/' || c.is_whitespace());
             out.push_str(&prefix);
             out.push(if at_name_start { '_' } else { ':' });
             rest = &tail[pat.len()..];
@@ -99,37 +116,63 @@ fn strip_unknown_prefixes(src: &str) -> Cow<'_, str> {
 }
 
 pub fn lint_str(src: &str, file: &Path, opts: &Options) -> Report {
-    let mut report = Report { diags: Vec::new(), summary: Summary::default() };
+    let mut report = Report {
+        diags: Vec::new(),
+        summary: Summary::default(),
+    };
     let text = strip_unknown_prefixes(src);
     let doc = match Document::parse(&text) {
         Ok(d) => d,
         Err(e) => {
-            let code = if src.contains("<xacro:") { "E003" } else { "E001" };
-            report.diags.push(Diag::new(code, e.pos().row, e.to_string()));
+            let code = if src.contains("<xacro:") {
+                "E003"
+            } else {
+                "E001"
+            };
+            report
+                .diags
+                .push(Diag::new(code, e.pos().row, e.to_string()));
             return report;
         }
     };
     let root = doc.root_element();
-    let mut cx = Ctx { doc: &doc, out: Vec::new() };
+    let mut cx = Ctx {
+        doc: &doc,
+        out: Vec::new(),
+    };
 
     if root.tag_name().name() != "robot" {
-        cx.push("E002", root, format!("root element is <{}>", root.tag_name().name()));
+        cx.push(
+            "E002",
+            root,
+            format!("root element is <{}>", root.tag_name().name()),
+        );
         report.diags = cx.out;
         return report;
     }
     let xacro = doc.descendants().find(|n| {
-        n.tag_name().namespace().is_some_and(|ns| ns.contains("xacro"))
-            || n.attributes().any(|a| a.value().contains("${") || a.value().contains("$("))
+        n.tag_name()
+            .namespace()
+            .is_some_and(|ns| ns.contains("xacro"))
+            || n.attributes()
+                .any(|a| a.value().contains("${") || a.value().contains("$("))
     });
     if let Some(n) = xacro {
-        cx.push("E003", n, "file contains xacro elements or ${...} expressions".into());
+        cx.push(
+            "E003",
+            n,
+            "file contains xacro elements or ${...} expressions".into(),
+        );
         report.diags = cx.out;
         return report;
     }
 
     let base = file.parent().unwrap_or(Path::new("."));
     let links: Vec<Node> = root.children().filter(|n| n.has_tag_name("link")).collect();
-    let joints: Vec<Node> = root.children().filter(|n| n.has_tag_name("joint")).collect();
+    let joints: Vec<Node> = root
+        .children()
+        .filter(|n| n.has_tag_name("joint"))
+        .collect();
 
     let link_names = check_names(&mut cx, &links, "E010", "link");
     check_names(&mut cx, &joints, "E011", "joint");
@@ -152,11 +195,18 @@ pub fn lint_str(src: &str, file: &Path, opts: &Options) -> Report {
         check_link(&mut cx, *l, moving, base, opts, &defined_materials);
     }
 
-    let mut summary = Summary { links: links.len(), joints: joints.len(), root: tree.root, ..Summary::default() };
+    let mut summary = Summary {
+        links: links.len(),
+        joints: joints.len(),
+        root: tree.root,
+        ..Summary::default()
+    };
     summary.dof = joints
         .iter()
         .filter(|j| match j.attribute("type") {
-            Some("revolute" | "continuous" | "prismatic") => !j.children().any(|c| c.has_tag_name("mimic")),
+            Some("revolute" | "continuous" | "prismatic") => {
+                !j.children().any(|c| c.has_tag_name("mimic"))
+            }
             _ => false,
         })
         .count();
@@ -173,7 +223,12 @@ pub fn lint_str(src: &str, file: &Path, opts: &Options) -> Report {
     report
 }
 
-fn check_names<'a>(cx: &mut Ctx, nodes: &[Node<'a, '_>], code: &'static str, what: &str) -> HashSet<&'a str> {
+fn check_names<'a>(
+    cx: &mut Ctx,
+    nodes: &[Node<'a, '_>],
+    code: &'static str,
+    what: &str,
+) -> HashSet<&'a str> {
     let mut seen: HashMap<&str, u32> = HashMap::new();
     for n in nodes {
         let Some(name) = n.attribute("name") else {
@@ -181,7 +236,11 @@ fn check_names<'a>(cx: &mut Ctx, nodes: &[Node<'a, '_>], code: &'static str, wha
             continue;
         };
         if let Some(first) = seen.get(name) {
-            cx.push(code, *n, format!("{what} `{name}` already defined on line {first}"));
+            cx.push(
+                code,
+                *n,
+                format!("{what} `{name}` already defined on line {first}"),
+            );
         } else {
             seen.insert(name, cx.line(*n));
         }
@@ -200,15 +259,27 @@ fn check_tree(cx: &mut Ctx, joints: &[Node], links: &HashSet<&str>) -> Tree {
     let mut moving = HashSet::new();
     for j in joints {
         let jname = j.attribute("name").unwrap_or("?");
-        let end = |tag: &str| j.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.attribute("link"));
+        let end = |tag: &str| {
+            j.children()
+                .find(|c| c.has_tag_name(tag))
+                .and_then(|c| c.attribute("link"))
+        };
         let (Some(parent), Some(child)) = (end("parent"), end("child")) else {
-            cx.push("E012", *j, format!("joint `{jname}` needs both <parent link> and <child link>"));
+            cx.push(
+                "E012",
+                *j,
+                format!("joint `{jname}` needs both <parent link> and <child link>"),
+            );
             continue;
         };
         let mut ok = true;
         for (role, name) in [("parent", parent), ("child", child)] {
             if !links.contains(name) {
-                cx.push("E012", *j, format!("joint `{jname}` {role} link `{name}` is not defined"));
+                cx.push(
+                    "E012",
+                    *j,
+                    format!("joint `{jname}` {role} link `{name}` is not defined"),
+                );
                 ok = false;
             }
         }
@@ -216,7 +287,11 @@ fn check_tree(cx: &mut Ctx, joints: &[Node], links: &HashSet<&str>) -> Tree {
             continue;
         }
         if let Some((first, _)) = parent_of.get(child) {
-            cx.push("E013", *j, format!("link `{child}` already has parent `{first}`; `{jname}` adds `{parent}`"));
+            cx.push(
+                "E013",
+                *j,
+                format!("link `{child}` already has parent `{first}`; `{jname}` adds `{parent}`"),
+            );
             continue;
         }
         parent_of.insert(child, (parent, *j));
@@ -235,7 +310,18 @@ fn check_tree(cx: &mut Ctx, joints: &[Node], links: &HashSet<&str>) -> Tree {
                 let cycle = &path[pos..];
                 if cycle.iter().all(|n| reported.insert(n)) {
                     let (_, joint) = parent_of[cycle[0]];
-                    cx.push("E014", joint, format!("loop through {}", cycle.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(" -> ")));
+                    cx.push(
+                        "E014",
+                        joint,
+                        format!(
+                            "loop through {}",
+                            cycle
+                                .iter()
+                                .map(|n| format!("`{n}`"))
+                                .collect::<Vec<_>>()
+                                .join(" -> ")
+                        ),
+                    );
                 }
                 break;
             }
@@ -244,16 +330,34 @@ fn check_tree(cx: &mut Ctx, joints: &[Node], links: &HashSet<&str>) -> Tree {
         }
     }
 
-    let mut roots: Vec<&str> = links.iter().copied().filter(|l| !parent_of.contains_key(l)).collect();
+    let mut roots: Vec<&str> = links
+        .iter()
+        .copied()
+        .filter(|l| !parent_of.contains_key(l))
+        .collect();
     roots.sort();
     if roots.len() > 1 && cx.out.iter().all(|d| d.code != "E014") {
         cx.out.push(Diag::new(
             "E015",
             cx.line(cx.doc.root_element()),
-            format!("{} root links: {}", roots.len(), roots.iter().map(|r| format!("`{r}`")).collect::<Vec<_>>().join(", ")),
+            format!(
+                "{} root links: {}",
+                roots.len(),
+                roots
+                    .iter()
+                    .map(|r| format!("`{r}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         ));
     }
-    Tree { root: roots.first().filter(|_| roots.len() == 1).map(|s| s.to_string()), moving }
+    Tree {
+        root: roots
+            .first()
+            .filter(|_| roots.len() == 1)
+            .map(|s| s.to_string()),
+        moving,
+    }
 }
 
 fn check_joint(cx: &mut Ctx, j: Node, all: &[Node]) {
@@ -268,7 +372,10 @@ fn check_joint(cx: &mut Ctx, j: Node, all: &[Node]) {
         cx.floats(o, "rpy", 3, false);
     }
     // Fixed joints ignore the axis, and exporters leave 0 0 0 there.
-    let axis = j.children().find(|c| c.has_tag_name("axis")).filter(|_| kind != "fixed");
+    let axis = j
+        .children()
+        .find(|c| c.has_tag_name("axis"))
+        .filter(|_| kind != "fixed");
     if let Some(a) = axis {
         if let Some(v) = cx.floats(a, "xyz", 3, false) {
             if v.iter().map(|x| x * x).sum::<f64>() < 1e-18 {
@@ -279,7 +386,11 @@ fn check_joint(cx: &mut Ctx, j: Node, all: &[Node]) {
     if let Some(m) = j.children().find(|c| c.has_tag_name("mimic")) {
         let target = m.attribute("joint").unwrap_or("");
         if !all.iter().any(|o| o.attribute("name") == Some(target)) {
-            cx.push("E025", m, format!("joint `{name}` mimics `{target}`, which is not defined"));
+            cx.push(
+                "E025",
+                m,
+                format!("joint `{name}` mimics `{target}`, which is not defined"),
+            );
         }
     }
     let limit = j.children().find(|c| c.has_tag_name("limit"));
@@ -298,11 +409,19 @@ fn check_joint(cx: &mut Ctx, j: Node, all: &[Node]) {
     let (effort, velocity) = (get(cx, "effort"), get(cx, "velocity"));
     if needs_limit {
         if limit.attribute("effort").is_none() || limit.attribute("velocity").is_none() {
-            cx.push("W020", limit, format!("joint `{name}` limit needs both effort and velocity"));
+            cx.push(
+                "W020",
+                limit,
+                format!("joint `{name}` limit needs both effort and velocity"),
+            );
         }
         if let (Some(lo), Some(hi)) = (lo, hi) {
             if lo > hi {
-                cx.push("E022", limit, format!("joint `{name}` lower {lo} > upper {hi}"));
+                cx.push(
+                    "E022",
+                    limit,
+                    format!("joint `{name}` lower {lo} > upper {hi}"),
+                );
             }
             let wide = |v: f64| (4.0 * std::f64::consts::PI..=1000.0).contains(&v.abs());
             if kind == "revolute" && (wide(lo) || wide(hi)) {
@@ -312,19 +431,34 @@ fn check_joint(cx: &mut Ctx, j: Node, all: &[Node]) {
     }
     for (label, v) in [("effort", effort), ("velocity", velocity)] {
         if v.is_some_and(|v| v <= 0.0) {
-            cx.push("W021", limit, format!("joint `{name}` {label} is {}", v.unwrap()));
+            cx.push(
+                "W021",
+                limit,
+                format!("joint `{name}` {label} is {}", v.unwrap()),
+            );
         }
     }
 }
 
-fn check_link(cx: &mut Ctx, l: Node, moving: bool, base: &Path, opts: &Options, materials: &HashSet<&str>) {
+fn check_link(
+    cx: &mut Ctx,
+    l: Node,
+    moving: bool,
+    base: &Path,
+    opts: &Options,
+    materials: &HashSet<&str>,
+) {
     let name = l.attribute("name").unwrap_or("?");
     match l.children().find(|c| c.has_tag_name("inertial")) {
         Some(i) => {
             check_inertial(cx, i, name, moving);
             check_inertia_vs_shape(cx, l, i, name, base, opts);
         }
-        None if moving => cx.push("W032", l, format!("link `{name}` is moved by a joint but has no <inertial>")),
+        None if moving => cx.push(
+            "W032",
+            l,
+            format!("link `{name}` is moved by a joint but has no <inertial>"),
+        ),
         None => {}
     }
     for tag in ["visual", "collision"] {
@@ -339,7 +473,9 @@ fn check_link(cx: &mut Ctx, l: Node, moving: bool, base: &Path, opts: &Options, 
                 }
             }
             if let Some(m) = v.children().find(|c| c.has_tag_name("material")) {
-                let defined_here = m.children().any(|c| c.has_tag_name("color") || c.has_tag_name("texture"));
+                let defined_here = m
+                    .children()
+                    .any(|c| c.has_tag_name("color") || c.has_tag_name("texture"));
                 if let Some(mn) = m.attribute("name") {
                     if !defined_here && !materials.contains(mn) {
                         cx.push("W050", m, format!("material `{mn}` is not defined"));
@@ -352,7 +488,11 @@ fn check_link(cx: &mut Ctx, l: Node, moving: bool, base: &Path, opts: &Options, 
 
 /// Parses without reporting; the regular checks already report malformed values.
 fn quiet_floats(n: Node, attr: &str, count: usize) -> Option<Vec<f64>> {
-    let v: Vec<f64> = n.attribute(attr)?.split_whitespace().map(|t| t.parse::<f64>().ok()).collect::<Option<_>>()?;
+    let v: Vec<f64> = n
+        .attribute(attr)?
+        .split_whitespace()
+        .map(|t| t.parse::<f64>().ok())
+        .collect::<Option<_>>()?;
     (v.len() == count && v.iter().all(|x| x.is_finite() && *x > 0.0)).then_some(v)
 }
 
@@ -366,7 +506,9 @@ fn mesh_box(shape: Node, base: &Path, opts: &Options) -> Option<Vec<f64>> {
         Some(_) => quiet_floats(shape, "scale", 3)?,
         None => vec![1.0; 3],
     };
-    let Resolved::Path(path) = resolve(shape.attribute("filename")?, base, opts) else { return None };
+    let Resolved::Path(path) = resolve(shape.attribute("filename")?, base, opts) else {
+        return None;
+    };
     let e = mesh::extents(&path)?;
     let dims: Vec<f64> = (0..3).map(|k| e[k] * scale[k]).collect();
     let big = dims.iter().cloned().fold(0.0, f64::max);
@@ -375,7 +517,10 @@ fn mesh_box(shape: Node, base: &Path, opts: &Options) -> Option<Vec<f64>> {
 
 /// W035: one collision shape (primitive or STL/OBJ/DAE mesh), and the declared inertia is far from a solid of that shape.
 fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Path, opts: &Options) {
-    let cols: Vec<Node> = l.children().filter(|c| c.has_tag_name("collision")).collect();
+    let cols: Vec<Node> = l
+        .children()
+        .filter(|c| c.has_tag_name("collision"))
+        .collect();
     let [col] = cols.as_slice() else { return };
     let Some(shape) = col
         .children()
@@ -388,7 +533,10 @@ fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Pat
     let dims = match tag {
         "box" => quiet_floats(shape, "size", 3),
         "sphere" => quiet_floats(shape, "radius", 1),
-        "cylinder" => match (quiet_floats(shape, "radius", 1), quiet_floats(shape, "length", 1)) {
+        "cylinder" => match (
+            quiet_floats(shape, "radius", 1),
+            quiet_floats(shape, "length", 1),
+        ) {
             (Some(r), Some(h)) => Some(vec![r[0], h[0]]),
             _ => None,
         },
@@ -396,10 +544,16 @@ fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Pat
         _ => None,
     };
     let Some(dims) = dims else { return };
-    let Some(m) = i.children().find(|c| c.has_tag_name("mass")).and_then(|n| quiet_floats(n, "value", 1)) else {
+    let Some(m) = i
+        .children()
+        .find(|c| c.has_tag_name("mass"))
+        .and_then(|n| quiet_floats(n, "value", 1))
+    else {
         return;
     };
-    let Some(t) = i.children().find(|c| c.has_tag_name("inertia")) else { return };
+    let Some(t) = i.children().find(|c| c.has_tag_name("inertia")) else {
+        return;
+    };
     let mut declared = 0.0;
     for a in ["ixx", "iyy", "izz"] {
         match t.attribute(a).and_then(|v| v.parse::<f64>().ok()) {
@@ -407,8 +561,14 @@ fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Pat
             _ => return,
         }
     }
-    let (kind, what) = if tag == "mesh" { ("box", "box around its mesh") } else { (tag, tag) };
-    let Some(expected) = inertia::solid_trace(kind, &dims, m[0]) else { return };
+    let (kind, what) = if tag == "mesh" {
+        ("box", "box around its mesh")
+    } else {
+        (tag, tag)
+    };
+    let Some(expected) = inertia::solid_trace(kind, &dims, m[0]) else {
+        return;
+    };
     let ratio = declared / expected;
     if !(0.1..=10.0).contains(&ratio) {
         cx.push(
@@ -423,23 +583,31 @@ fn check_inertia_vs_shape(cx: &mut Ctx, l: Node, i: Node, link: &str, base: &Pat
 }
 
 fn zero_inertia(i: Node) -> bool {
-    i.children().find(|c| c.has_tag_name("inertia")).is_some_and(|t| {
-        ["ixx", "ixy", "ixz", "iyy", "iyz", "izz"]
-            .iter()
-            .all(|a| t.attribute(*a).and_then(|v| v.parse::<f64>().ok()) == Some(0.0))
-    })
+    i.children()
+        .find(|c| c.has_tag_name("inertia"))
+        .is_some_and(|t| {
+            ["ixx", "ixy", "ixz", "iyy", "iyz", "izz"]
+                .iter()
+                .all(|a| t.attribute(*a).and_then(|v| v.parse::<f64>().ok()) == Some(0.0))
+        })
 }
 
 fn check_inertial(cx: &mut Ctx, i: Node, link: &str, moving: bool) {
     let mass_node = i.children().find(|c| c.has_tag_name("mass"));
-    let mass = mass_node.and_then(|m| cx.floats(m, "value", 1, true)).map(|v| v[0]);
+    let mass = mass_node
+        .and_then(|m| cx.floats(m, "value", 1, true))
+        .map(|v| v[0]);
     if mass_node.is_none() {
         cx.push("E030", i, format!("link `{link}` <inertial> has no <mass>"));
     }
     if let Some(m) = mass {
         let at = mass_node.unwrap();
         if m == 0.0 && zero_inertia(i) && !moving {
-            cx.push("W034", at, format!("link `{link}` has mass 0 and zero inertia"));
+            cx.push(
+                "W034",
+                at,
+                format!("link `{link}` has mass 0 and zero inertia"),
+            );
             return;
         } else if m <= 0.0 {
             cx.push("E030", at, format!("link `{link}` mass is {m}"));
@@ -453,18 +621,29 @@ fn check_inertial(cx: &mut Ctx, i: Node, link: &str, moving: bool) {
         cx.floats(o, "rpy", 3, false);
     }
     let Some(t) = i.children().find(|c| c.has_tag_name("inertia")) else {
-        cx.push("E031", i, format!("link `{link}` <inertial> has no <inertia>"));
+        cx.push(
+            "E031",
+            i,
+            format!("link `{link}` <inertial> has no <inertia>"),
+        );
         return;
     };
     let mut v = [0.0; 6];
-    for (k, attr) in ["ixx", "ixy", "ixz", "iyy", "iyz", "izz"].iter().enumerate() {
+    for (k, attr) in ["ixx", "ixy", "ixz", "iyy", "iyz", "izz"]
+        .iter()
+        .enumerate()
+    {
         match cx.floats(t, attr, 1, true) {
             Some(x) => v[k] = x[0],
             None => return,
         }
     }
     if mass == Some(1.0) && v == [1.0, 0.0, 0.0, 1.0, 0.0, 1.0] {
-        cx.push("W031", t, format!("link `{link}` has mass 1 and identity inertia"));
+        cx.push(
+            "W031",
+            t,
+            format!("link `{link}` has mass 1 and identity inertia"),
+        );
         return;
     }
     let (verdict, ev) = inertia::check(v);
@@ -472,17 +651,28 @@ fn check_inertial(cx: &mut Ctx, i: Node, link: &str, moving: bool) {
         Verdict::NotPositiveDefinite => cx.push(
             "E031",
             t,
-            format!("link `{link}` principal moments {:.4e} {:.4e} {:.4e}; smallest is not positive", ev[0], ev[1], ev[2]),
+            format!(
+                "link `{link}` principal moments {:.4e} {:.4e} {:.4e}; smallest is not positive",
+                ev[0], ev[1], ev[2]
+            ),
         ),
         Verdict::TriangleViolation => cx.push(
             "E032",
             t,
-            format!("link `{link}` principal moments {:.4e} + {:.4e} < {:.4e}", ev[0], ev[1], ev[2]),
+            format!(
+                "link `{link}` principal moments {:.4e} + {:.4e} < {:.4e}",
+                ev[0], ev[1], ev[2]
+            ),
         ),
         Verdict::Valid if ev[2] / ev[0] > 1e4 => cx.push(
             "W033",
             t,
-            format!("link `{link}` principal moments span {:.1e}x ({:.3e} .. {:.3e})", ev[2] / ev[0], ev[0], ev[2]),
+            format!(
+                "link `{link}` principal moments span {:.1e}x ({:.3e} .. {:.3e})",
+                ev[2] / ev[0],
+                ev[0],
+                ev[2]
+            ),
         ),
         Verdict::Valid => {}
     }
@@ -536,18 +726,30 @@ fn check_mesh(cx: &mut Ctx, s: Node, base: &Path, opts: &Options) {
     let path = match resolve(file, base, opts) {
         Resolved::Path(p) => p,
         Resolved::Unknown(pkg) => {
-            cx.push("W041", s, format!("package `{pkg}` not found near this file; mesh `{file}` unchecked"));
+            cx.push(
+                "W041",
+                s,
+                format!("package `{pkg}` not found near this file; mesh `{file}` unchecked"),
+            );
             return;
         }
     };
     if !path.is_file() {
-        cx.push("E040", s, format!("`{file}` does not exist ({})", path.display()));
+        cx.push(
+            "E040",
+            s,
+            format!("`{file}` does not exist ({})", path.display()),
+        );
         return;
     }
     if let Some(ext) = mesh::max_extent(&path) {
         let size = ext * scale.iter().cloned().fold(0.0, f64::max);
         if !(1e-3..=20.0).contains(&size) {
-            cx.push("W040", s, format!("`{file}` is {size:.4} m in its largest dimension after scale"));
+            cx.push(
+                "W040",
+                s,
+                format!("`{file}` is {size:.4} m in its largest dimension after scale"),
+            );
         }
     }
 }
@@ -587,5 +789,9 @@ fn resolve(file: &str, base: &Path, opts: &Options) -> Resolved {
         return Resolved::Path(PathBuf::from(rest));
     }
     let p = Path::new(file);
-    Resolved::Path(if p.is_absolute() { p.to_path_buf() } else { base.join(p) })
+    Resolved::Path(if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        base.join(p)
+    })
 }

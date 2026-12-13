@@ -67,14 +67,20 @@ fn dae_extents(text: &str) -> Option<[f64; 3]> {
     let root = doc.root_element();
     // Node transforms would move or rotate the geometry; we only trust files
     // whose scene leaves the vertex data as is (translation is fine for a box size).
-    if !root.descendants().filter(|n| n.has_tag_name("library_visual_scenes")).all(plain_scene) {
+    if !root
+        .descendants()
+        .filter(|n| n.has_tag_name("library_visual_scenes"))
+        .all(plain_scene)
+    {
         return None;
     }
     let asset = root.children().find(|n| n.has_tag_name("asset"));
     let unit = asset
         .and_then(|a| a.children().find(|n| n.has_tag_name("unit")))
         .and_then(|u| u.attribute("meter"))
-        .map_or(Some(1.0), |m| m.parse::<f64>().ok().filter(|m| m.is_finite() && *m > 0.0))?;
+        .map_or(Some(1.0), |m| {
+            m.parse::<f64>().ok().filter(|m| m.is_finite() && *m > 0.0)
+        })?;
     let y_up = asset
         .and_then(|a| a.children().find(|n| n.has_tag_name("up_axis")))
         .and_then(|n| n.text())
@@ -90,7 +96,9 @@ fn dae_extents(text: &str) -> Option<[f64; 3]> {
         else {
             continue;
         };
-        let source = root.descendants().find(|n| n.has_tag_name("source") && n.attribute("id") == Some(id))?;
+        let source = root
+            .descendants()
+            .find(|n| n.has_tag_name("source") && n.attribute("id") == Some(id))?;
         let floats: Vec<f64> = source
             .descendants()
             .find(|n| n.has_tag_name("float_array"))?
@@ -99,7 +107,11 @@ fn dae_extents(text: &str) -> Option<[f64; 3]> {
             .split_whitespace()
             .map(|s| s.parse().ok())
             .collect::<Option<_>>()?;
-        verts.extend(floats.chunks_exact(3).map(|c| [c[0] * unit, c[1] * unit, c[2] * unit]));
+        verts.extend(
+            floats
+                .chunks_exact(3)
+                .map(|c| [c[0] * unit, c[1] * unit, c[2] * unit]),
+        );
     }
     let e = bbox(verts)?;
     // Loaders convert Y_UP files to Z up, so the file's Y side becomes Z.
@@ -109,10 +121,24 @@ fn dae_extents(text: &str) -> Option<[f64; 3]> {
 fn plain_scene(scenes: Node) -> bool {
     scenes.descendants().all(|n| match n.tag_name().name() {
         "scale" => floats_are(n, &[1.0, 1.0, 1.0]),
-        "rotate" => n.text().and_then(|t| t.split_whitespace().nth(3)).and_then(|a| a.parse::<f64>().ok()) == Some(0.0),
+        "rotate" => {
+            n.text()
+                .and_then(|t| t.split_whitespace().nth(3))
+                .and_then(|a| a.parse::<f64>().ok())
+                == Some(0.0)
+        }
         "matrix" => {
-            let m: Vec<f64> = n.text().unwrap_or("").split_whitespace().filter_map(|s| s.parse().ok()).collect();
-            m.len() == 16 && [0, 1, 2, 4, 5, 6, 8, 9, 10].iter().zip([1., 0., 0., 0., 1., 0., 0., 0., 1.]).all(|(&i, v)| (m[i] - v).abs() < 1e-9)
+            let m: Vec<f64> = n
+                .text()
+                .unwrap_or("")
+                .split_whitespace()
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            m.len() == 16
+                && [0, 1, 2, 4, 5, 6, 8, 9, 10]
+                    .iter()
+                    .zip([1., 0., 0., 0., 1., 0., 0., 0., 1.])
+                    .all(|(&i, v)| (m[i] - v).abs() < 1e-9)
         }
         "lookat" | "skew" => false,
         _ => true,
@@ -120,7 +146,12 @@ fn plain_scene(scenes: Node) -> bool {
 }
 
 fn floats_are(n: Node, want: &[f64]) -> bool {
-    let v: Vec<f64> = n.text().unwrap_or("").split_whitespace().filter_map(|s| s.parse().ok()).collect();
+    let v: Vec<f64> = n
+        .text()
+        .unwrap_or("")
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
     v.len() == want.len() && v.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-9)
 }
 
@@ -148,13 +179,21 @@ mod tests {
     #[test]
     fn dae_extent_uses_positions_and_unit() {
         let e = dae_extents(&DAE.replace("UP</up", "Z_UP</up")).unwrap();
-        assert!((e[0] - 0.1).abs() < 1e-12 && (e[1] - 0.04).abs() < 1e-12 && (e[2] - 0.02).abs() < 1e-12, "{e:?}");
+        assert!(
+            (e[0] - 0.1).abs() < 1e-12
+                && (e[1] - 0.04).abs() < 1e-12
+                && (e[2] - 0.02).abs() < 1e-12,
+            "{e:?}"
+        );
     }
 
     #[test]
     fn dae_y_up_swaps_y_and_z() {
         let e = dae_extents(&DAE.replace("UP</up", "Y_UP</up")).unwrap();
-        assert!((e[1] - 0.02).abs() < 1e-12 && (e[2] - 0.04).abs() < 1e-12, "{e:?}");
+        assert!(
+            (e[1] - 0.02).abs() < 1e-12 && (e[2] - 0.04).abs() < 1e-12,
+            "{e:?}"
+        );
     }
 
     #[test]

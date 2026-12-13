@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use urdflint::lint::{lint_str, Options};
+use urdflint::lint::{Options, lint_str};
 use urdflint::report;
 use urdflint::rules::{self, Severity};
 
@@ -45,11 +45,16 @@ fn parse_args() -> Result<Option<Args>, String> {
         allow: BTreeSet::new(),
         deny_warnings: false,
         quiet: false,
-        opts: Options { no_meshes: false, packages: HashMap::new() },
+        opts: Options {
+            no_meshes: false,
+            packages: HashMap::new(),
+        },
         paths: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
-    let value = |it: &mut dyn Iterator<Item = String>, flag: &str| it.next().ok_or(format!("{flag} needs a value"));
+    let value = |it: &mut dyn Iterator<Item = String>, flag: &str| {
+        it.next().ok_or(format!("{flag} needs a value"))
+    };
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "-h" | "--help" => {
@@ -151,8 +156,15 @@ fn main() -> ExitCode {
         };
         let name = f.display().to_string();
         let rep = lint_str(&src, f, &args.opts);
-        let diags: Vec<_> = rep.diags.iter().filter(|d| !args.allow.contains(d.code)).collect();
-        let errors = diags.iter().filter(|d| d.severity == Severity::Error).count();
+        let diags: Vec<_> = rep
+            .diags
+            .iter()
+            .filter(|d| !args.allow.contains(d.code))
+            .collect();
+        let errors = diags
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .count();
         let warnings = diags.len() - errors;
         total_err += errors;
         total_warn += warnings;
@@ -164,14 +176,20 @@ fn main() -> ExitCode {
             }
         }
         if args.format == "text" && !args.quiet && rep.summary.links > 0 {
-            println!("{}", report::summary_line(&name, &rep.summary, errors, warnings));
+            println!(
+                "{}",
+                report::summary_line(&name, &rep.summary, errors, warnings)
+            );
         }
     }
     if args.format == "json" {
         println!("[{}]", json_items.join(","));
     }
     if args.format == "text" && !args.quiet && files.len() > 1 {
-        println!("{} files, {total_err} error(s), {total_warn} warning(s)", files.len());
+        println!(
+            "{} files, {total_err} error(s), {total_warn} warning(s)",
+            files.len()
+        );
     }
     if total_err > 0 || (args.deny_warnings && total_warn > 0) {
         ExitCode::from(1)

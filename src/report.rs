@@ -17,7 +17,10 @@ pub fn json_escape(s: &str) -> String {
 }
 
 pub fn text(file: &str, d: &Diag) -> String {
-    format!("{file}:{}: {}[{}]: {}", d.line, d.severity, d.code, d.message)
+    format!(
+        "{file}:{}: {}[{}]: {}",
+        d.line, d.severity, d.code, d.message
+    )
 }
 
 pub fn json(file: &str, d: &Diag) -> String {
@@ -33,13 +36,28 @@ pub fn json(file: &str, d: &Diag) -> String {
 
 /// Workflow command understood by GitHub Actions; shows up as an inline annotation.
 pub fn github(file: &str, d: &Diag) -> String {
-    let esc = |s: &str| s.replace('%', "%25").replace('\r', "%0D").replace('\n', "%0A");
+    let esc = |s: &str| {
+        s.replace('%', "%25")
+            .replace('\r', "%0D")
+            .replace('\n', "%0A")
+    };
     let prop = |s: &str| esc(s).replace(':', "%3A").replace(',', "%2C");
-    format!("::{} file={},line={},title={}::{}", d.severity, prop(file), d.line, d.code, esc(&d.message))
+    format!(
+        "::{} file={},line={},title={}::{}",
+        d.severity,
+        prop(file),
+        d.line,
+        d.code,
+        esc(&d.message)
+    )
 }
 
 pub fn summary_line(file: &str, s: &Summary, errors: usize, warnings: usize) -> String {
-    let root = s.root.as_deref().map(|r| format!(", root `{r}`")).unwrap_or_default();
+    let root = s
+        .root
+        .as_deref()
+        .map(|r| format!(", root `{r}`"))
+        .unwrap_or_default();
     format!(
         "{file}: {} links, {} joints ({} DOF), {:.3} kg{root}; {errors} error(s), {warnings} warning(s)",
         s.links, s.joints, s.dof, s.mass

@@ -60,7 +60,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let p = dir.join("tri.stl");
         fs::write(&p, "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 3 0.5\nendloop\nendfacet\nendsolid t\n").unwrap();
-                assert_eq!(extents(&p), Some([2.0, 3.0, 0.5]));
+        assert_eq!(extents(&p), Some([2.0, 3.0, 0.5]));
     }
 
     #[test]

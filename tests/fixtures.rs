@@ -1,11 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use urdflint::lint::{lint_str, Options};
+use urdflint::lint::{Options, lint_str};
 use urdflint::rules::RULES;
 
 fn dir(sub: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(sub)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(sub)
 }
 
 fn urdfs(sub: &str) -> Vec<PathBuf> {
@@ -38,7 +40,11 @@ fn every_bad_file_reports_its_code() {
         let code = f.file_name().unwrap().to_str().unwrap()[..4].to_string();
         let rep = lint_str(&fs::read_to_string(&f).unwrap(), &f, &opts());
         let codes: Vec<_> = rep.diags.iter().map(|d| d.code).collect();
-        assert!(codes.contains(&code.as_str()), "{}: wanted {code}, got {codes:?}", f.display());
+        assert!(
+            codes.contains(&code.as_str()),
+            "{}: wanted {code}, got {codes:?}",
+            f.display()
+        );
         // fixtures are minimal on purpose: nothing else should fire
         assert_eq!(codes.len(), 1, "{}: {codes:?}", f.display());
     }
@@ -51,7 +57,11 @@ fn every_rule_has_a_fixture() {
         .map(|p| p.file_name().unwrap().to_str().unwrap()[..4].to_string())
         .collect();
     for r in RULES {
-        assert!(have.iter().any(|h| h == r.code), "no fixture for {}", r.code);
+        assert!(
+            have.iter().any(|h| h == r.code),
+            "no fixture for {}",
+            r.code
+        );
     }
 }
 
@@ -89,9 +99,28 @@ fn exit_codes() {
     assert_eq!(bin().arg(&good).status().unwrap().code(), Some(0));
     assert_eq!(bin().arg(&bad).status().unwrap().code(), Some(1));
     assert_eq!(bin().arg(&warn).status().unwrap().code(), Some(0));
-    assert_eq!(bin().arg("--deny-warnings").arg(&warn).status().unwrap().code(), Some(1));
-    assert_eq!(bin().args(["--allow", "W031", "--deny-warnings"]).arg(&warn).status().unwrap().code(), Some(0));
-    assert_eq!(bin().arg("nonexistent.urdf").status().unwrap().code(), Some(2));
+    assert_eq!(
+        bin()
+            .arg("--deny-warnings")
+            .arg(&warn)
+            .status()
+            .unwrap()
+            .code(),
+        Some(1)
+    );
+    assert_eq!(
+        bin()
+            .args(["--allow", "W031", "--deny-warnings"])
+            .arg(&warn)
+            .status()
+            .unwrap()
+            .code(),
+        Some(0)
+    );
+    assert_eq!(
+        bin().arg("nonexistent.urdf").status().unwrap().code(),
+        Some(2)
+    );
     assert_eq!(bin().arg("--bogus").status().unwrap().code(), Some(2));
 }
 
@@ -104,16 +133,27 @@ fn output_formats() {
     };
     assert!(out("text").contains("error[E023]"));
     let j = out("json");
-    assert!(j.starts_with("[{") && j.contains("\"code\":\"E023\""), "{j}");
+    assert!(
+        j.starts_with("[{") && j.contains("\"code\":\"E023\""),
+        "{j}"
+    );
     let g = out("github");
-    assert!(g.starts_with("::error file=") && g.contains("title=E023::"), "{g}");
+    assert!(
+        g.starts_with("::error file=") && g.contains("title=E023::"),
+        "{g}"
+    );
 }
 
 #[test]
 fn directory_walk_finds_nested_files() {
     let o = bin().arg("-q").arg(dir("good")).output().unwrap();
     assert!(o.status.success());
-    let o = bin().arg("--format").arg("json").arg(dir("bad")).output().unwrap();
+    let o = bin()
+        .arg("--format")
+        .arg("json")
+        .arg(dir("bad"))
+        .output()
+        .unwrap();
     let s = String::from_utf8(o.stdout).unwrap();
     assert!(s.contains("E015") && s.contains("W050"));
 }
@@ -121,7 +161,14 @@ fn directory_walk_finds_nested_files() {
 #[test]
 fn explain_and_list() {
     let o = bin().args(["--explain", "e032"]).output().unwrap();
-    assert!(String::from_utf8(o.stdout).unwrap().contains("triangle inequality"));
+    assert!(
+        String::from_utf8(o.stdout)
+            .unwrap()
+            .contains("triangle inequality")
+    );
     let o = bin().arg("--list-rules").output().unwrap();
-    assert_eq!(String::from_utf8(o.stdout).unwrap().lines().count(), RULES.len());
+    assert_eq!(
+        String::from_utf8(o.stdout).unwrap().lines().count(),
+        RULES.len()
+    );
 }
