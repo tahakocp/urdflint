@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 OBJ and COLLADA meshes are now measured like STL, for both W035 and W040. OBJ uses the `v` lines; COLLADA uses the `POSITION` float arrays, scaled by `<unit meter>` and turned to Z up for `Y_UP` files. COLLADA files whose scene scales or rotates nodes are skipped. Each mesh is parsed once per run. On the corpus W035 goes from 56 to 68 files (335 to 646 links); the 311 new ones are all in the NASA R2 descriptions, mostly finger links that carry a 1e-3 kg·m² placeholder diagonal on 1 g or 50 g of mass; the flagged links run from 90x to 25000x what their meshes allow. W040 stays at 0. Corpus run takes 1.4 s instead of 0.8 s. `scripts/corpus.sh` runs under bash now (it used the `time` keyword).
 

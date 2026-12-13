@@ -55,7 +55,7 @@ In GitHub Actions, `--format github` turns findings into inline annotations on t
 
 ```yaml
 - run: |
-    curl -sL https://github.com/tahakocp/urdflint/releases/download/v0.2.0/urdflint-v0.2.0-x86_64-unknown-linux-gnu.tar.gz | tar xz --strip-components=1
+    curl -sL https://github.com/tahakocp/urdflint/releases/download/v0.3.0/urdflint-v0.3.0-x86_64-unknown-linux-gnu.tar.gz | tar xz --strip-components=1
     ./urdflint --format github --deny-warnings description/
 ```
 
